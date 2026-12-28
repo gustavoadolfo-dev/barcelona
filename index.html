@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Private page</title>
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;font:18px/1.5 system-ui,sans-serif;padding:24px;box-sizing:border-box;text-align:center}</style>
+</head><body><p id="m">Opening...</p>
+<script>
+/* The page is encrypted in site.json. The key is the part of the link after #, which the browser never sends to the server.
+   #a.KEY opens Alice's guide, #g.KEY opens Gus's. The key is remembered on the phone, so the short address works after that. */
+(async()=>{
+const say=t=>document.getElementById("m").textContent=t,ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const h=/^#([ag])\.([\w-]{22})$/.exec(location.hash);let k=h?h[2]:ls.get("trip-key");
+if(!k)return say("This page is private. Please open it with the full link you received.");
+const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));let d;
+try{const r=await fetch("site.json",{cache:"no-cache"});if(!r.ok)throw 0;d=un((await r.json()).v)}catch(e){return say("The page did not load. Check your connection and try again.")}
+let t;try{const key=await crypto.subtle.importKey("raw",un(k.replace(/-/g,"+").replace(/_/g,"/")+"=="),"AES-GCM",false,["decrypt"]);
+const z=await crypto.subtle.decrypt({name:"AES-GCM",iv:d.slice(0,12)},key,d.slice(12));
+t=JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("deflate"))).text())}
+catch(e){return say("This link is not complete. Please open the full link you received.")}
+ls.set("trip-key",k);if(h){ls.set("who",h[1]);history.replaceState(null,"",location.pathname)}
+t.blob={};for(const a in t.img)t.blob[a]=URL.createObjectURL(new Blob([un(t.img[a])],{type:"image/webp"}));
+window.TRIP=t;
+/* "Mark as done" is kept on this phone only */
+const S=(()=>{try{return{...t.state,...JSON.parse(ls.get("tickets")||"{}")}}catch(e){return t.state}})(),L=[];
+const docs=o=>({docs:Object.entries(o).map(([id,v])=>({id,data:()=>v}))});
+const db={collection:n=>({onSnapshot:f=>{if(n==="tickets")L.push(f);f(docs(n==="tickets"?S:n==="files"?Object.fromEntries(t.files.map(x=>[x.id,x])):{}))}}),
+doc:p=>({set:async v=>{const[c,id]=p.split("/");if(c!=="tickets")return;S[id]=v;ls.set("tickets",JSON.stringify(S));L.forEach(f=>f(docs(S)))},delete:async()=>{}})};
+window.claude={use:async n=>n==="db"?db:null};
+document.open();document.write(t.html);document.close();
+})();
+</script></body></html>
