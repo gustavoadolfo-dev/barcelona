@@ -5,18 +5,18 @@ if(typeof PLACES==="undefined"||typeof DAYS==="undefined"||typeof plan!=="functi
 const $=i=>document.getElementById(i),E=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const online=!!window.TRIP,BASE=PLACES.map(p=>({o:p,s:JSON.parse(JSON.stringify(p))})),ORD=BASE.map(b=>b.s),S=Object.fromEntries(ORD.map(p=>[p.id,p]));
 /* minutes: planned, and the longest that still makes sense */
-const STAY={canpunyetes:[80,110],delarosa:[60,90],pedrera:[90,90],llibertat:[40,70],gracia:[75,130],xativa:[135,135],golondrines:[60,60],nadalport:[135,180],boadas:[75,120],drymartini:[75,120],cova:[60,90],miro:[115,155],montjuic:[25,45],martinez:[120,120],macba:[90,125],reial:[40,70],nacional:[90,150],robadors:[75,120],paradiso:[75,120],aldea:[75,120],especiarium:[75,120],cosmocaixa:[105,150],platja:[65,100],quatregats:[130,150],pineda:[40,65],caterina:[30,45],dulcinea:[40,60],restthu:[200,200],sara:[90,180],homegracia:[60,120]};
+const STAY={canpunyetes:[80,110],delarosa:[60,90],pedrera:[90,90],llibertat:[40,70],gracia:[55,130],gifts:[15,20],xativa:[135,135],golondrines:[60,60],nadalport:[135,180],boadas:[75,120],drymartini:[75,120],cova:[60,90],miro:[115,155],montjuic:[25,45],martinez:[120,120],macba:[90,125],reial:[40,70],nacional:[90,150],robadors:[75,120],paradiso:[75,120],aldea:[75,120],especiarium:[75,120],cosmocaixa:[105,150],platja:[65,100],quatregats:[130,150],pineda:[40,65],caterina:[30,45],dulcinea:[40,60],restthu:[200,200],sara:[90,180],homegracia:[60,120]};
 const KEEP=["hotel","restthu","airport"],EVENT=["robadors"];
 const WAY={"miro>martinez":["walk",20,"Along Avinguda de Miramar, past the funicular station, to the Miramar gardens."]};
 /* words in the notes of other stops that stop making sense without this one */
-const ABOUT={llibertat:/Llibertat/,gracia:/the squares/,xativa:/rice on Tuesday|like Tuesday/,cova:/Cova Fumada/,miro:/the Miró|Later than that/,montjuic:/Mirador|scenic/i,martinez:/Martínez/,macba:/MACBA/,reial:/Plaça Reial/,nacional:/El Nacional/,robadors:/Robadors|the jam/,paradiso:/Paradiso/,boadas:/Boadas/,cosmocaixa:/CosmoCaixa/,platja:/the beach/,aire:/baths|the spa|AIRE/i,pineda:/La Pineda/,caterina:/take Plan B/,dulcinea:/Dulcinea/,sara:/Sara Tapes/};
+const ABOUT={gifts:/the gifts/,llibertat:/Llibertat/,gracia:/the squares/,xativa:/rice on Tuesday|like Tuesday/,cova:/Cova Fumada/,miro:/the Miró|Later than that/,montjuic:/Mirador|scenic/i,martinez:/Martínez/,macba:/MACBA/,reial:/Plaça Reial/,nacional:/El Nacional/,robadors:/Robadors|the jam/,paradiso:/Paradiso/,boadas:/Boadas/,cosmocaixa:/CosmoCaixa/,platja:/the beach/,aire:/baths|the spa|AIRE/i,pineda:/La Pineda/,caterina:/take Plan B/,dulcinea:/Dulcinea/,sara:/Sara Tapes/};
 const alt=p=>/^Plan/.test(p.time),min=t=>{const[h,m]=t.split(":").map(Number);return h*60+m},hm=n=>{n=(n+1440)%1440;return String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")};
 const tick=p=>TICKETS.find(t=>t.id===p.ticket),booked=p=>{const t=tick(p);return!!t&&(p.id==="aire"||t.need!=="walkin"&&t.need!=="confirm")},fixed=p=>booked(p)||EVENT.includes(p.id);
 const span=n=>{n=Math.floor(n/5)*5;return n<60?n+" min":Math.floor(n/60)+" h"+(n%60?" "+n%60+" min":"")};
 const opens=p=>{const m=/(\d\d:\d\d) to \d\d:\d\d/.exec(p.hours||"")||/from (\d\d:\d\d)/.exec(p.hours||"");return m?min(m[1]):0};
 const ends=p=>{const m=p.kind==="base"&&/\d\d:\d\d to (\d\d:\d\d)/.exec(p.hours||"");return m?min(m[1]):0};
 function trip(a,b){const w=WAY[a.id+">"+b.id];if(w)return{m:w[0],n:w[1],h:w[2]};
-const r=Math.PI/180,x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)/2*r),y=(b.lat-a.lat)*r,km=Math.hypot(x,y)*6371*1.3,d=km<1?Math.max(100,Math.round(km*10)*100)+" m":km.toFixed(1)+" km",from=a.id==="hotel"||a.id==="restthu"?"the hotel":a.name;
+const r=Math.PI/180,x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)/2*r),y=(b.lat-a.lat)*r,km=Math.hypot(x,y)*6371*1.3,d=km<1?Math.max(100,Math.round(km*10)*100)+" m":km.toFixed(1)+" km",from=["hotel","restthu","gifts"].includes(a.id)?"the hotel":a.name;
 return km<=1.7?{m:"walk",n:Math.max(2,Math.round(km/.075)),h:`From ${from}, about ${d} on foot.`}:{m:"uber",n:Math.ceil((5+km*3)/5)*5,h:`From ${from}, about ${d}. Order the car a few minutes before.`}}
 const parts=s=>(s||"").replace(/([.!?])\s+/g,"$1\n").split("\n").filter(Boolean);
 const sift=(s,bad)=>parts(s).filter(x=>!bad(x)).join(" ");
@@ -45,7 +45,7 @@ b.time=hm(t);b.leg={m:w.m,t:w.n+" min",h:w.h+` Leave by ${hm(Math.floor((t-w.n)/
 const left=first?0:idle-pull-more,late=/\b(leave|start down|order the car|go back|later than that)\b/i,go=hm(Math.floor((t-w.n)/5)*5);
 info[b.id]={free:left,first,leave:go};
 if(!first){a.note=sift(a.note,x=>late.test(x));a.tips=a.tips.filter(x=>!(late.test([].concat(x).join(" "))&&/\d\d:\d\d/.test([].concat(x).join(" "))));
-a.note=(a.note+` Leave by ${go} for ${b.id==="restthu"?"the hotel":b.name}.`+(left>=20?` You have about ${span(left)} free before that.`:"")).trim()}});
+a.note=(a.note+` Leave by ${go} for ${["restthu","gifts"].includes(b.id)?"the hotel":b.name}.`+(left>=20?` You have about ${span(left)} free before that.`:"")).trim()}});
 /* the last stop of the day has nowhere to hurry to */
 const z=now.at(-1);if(z&&was.at(-1)&&z.id!==was.at(-1).id&&z.note)z.note=sift(z.note,x=>/\bleave (by|at)\b/i.test(x))}
 for(const p of out)for(const id of gone){const r=ABOUT[id];if(!r||id===p.id)continue;const bad=x=>r.test(x)&&!/^From /.test(x);

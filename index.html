@@ -20,6 +20,11 @@ catch(e){return say("This link is not complete. Please open the full link you re
 ls.set("trip-key",k);if(h){ls.set("who",h[1]);history.replaceState(null,"",location.pathname)}
 t.blob={};for(const a in t.img)t.blob[a]=URL.createObjectURL(new Blob([un(t.img[a])],{type:"image/webp"}));
 window.TRIP=t;window.TRIPQ=q;
+/* a short stop at the hotel before lunch. Place and times come from the plan itself */
+try{const H=/\{id:"hotel"[^\n]*?lat:([\d.]+),lng:([\d.]+),addr:"([^"]+)",tel:"([^"]+)"/.exec(t.html),X=/\{id:"xativa",day:"(\w+)",time:"(\d\d):(\d\d)"/.exec(t.html);
+if(H&&X&&!t.html.includes('{id:"gifts"')){const m=X[2]*60+ +X[3],c=n=>String(Math.floor((m-n)/60)).padStart(2,"0")+":"+String((m-n)%60).padStart(2,"0");
+const G={id:"gifts",day:X[1],time:c(30),name:"Hotel, pick up the gifts",kind:"base",nopin:1,lat:+H[1],lng:+H[2],addr:H[3],tel:H[4],leg:{m:"walk",t:"14 min",h:`Leave the squares at ${c(45)}. Down through Gràcia and across Gran de Gràcia.`},head:"Before you go",tips:["The gifts for your friend",`Order the car to lunch at ${c(20)} and leave at ${c(15)}`]};
+t.html=t.html.replace('{id:"xativa",day',()=>JSON.stringify(G).replace('{"id":"gifts"','{id:"gifts"')+',{id:"xativa",day').replace(/Order the car to lunch at about [\d:]+\./,()=>`Leave at ${c(45)} to stop at the hotel for the gifts.`)}}catch(e){}
 /* today's forecast for the days of the plan, from open-meteo.com. If it does not answer, the saved one stays */
 try{const D=[...t.html.matchAll(/id:"(\w{3})",d:"(\d{4}-\d\d-\d\d)"/g)].map(m=>[m[1],m[2]]);
 const w=await(await fetch("https://api.open-meteo.com/v1/forecast?latitude=41.39&longitude=2.17&timezone=Europe%2FMadrid&hourly=temperature_2m,cloud_cover&daily=precipitation_probability_max,wind_gusts_10m_max&start_date="+D[0][1]+"&end_date="+D.at(-1)[1],{signal:AbortSignal.timeout(4000)})).json(),H=w.hourly,W={};
