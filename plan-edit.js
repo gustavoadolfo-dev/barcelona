@@ -58,6 +58,7 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 .rw{display:flex;align-items:stretch;border-top:1px solid var(--line)}.rw .stop{border-top:0;flex:1;grid-template-columns:52px 1fr auto 58px;gap:9px}.rw .stop img,.rw .stop .ph{width:58px;height:58px}
 .sl .rw{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;border-top:0}.sl .rw .stop{flex:1}
 .cut{flex:none;width:44px;margin-right:-12px;display:grid;place-items:center;color:var(--dim)}.cut svg{width:18px;height:18px}.nocut{width:32px;flex:none}
+/* close is on the left, away from the remove buttons */#sheet #x{left:10px;right:auto}#sheet #x+.in{padding-top:62px}
 .was{display:block;font-size:13px;font-weight:500;color:var(--dim)}
 .free{margin:0;padding:8px 0;border-top:1px solid var(--line);color:var(--sea);font-weight:600;font-size:15px}
 .gone{border-top:1px solid var(--line);padding-top:8px;font-size:15px;color:var(--dim)}.gone div{display:flex;justify-content:space-between;align-items:center;gap:12px}.gone s{overflow-wrap:anywhere}.gone button,#undo button{min-height:44px;font-weight:650;color:var(--redt);text-decoration:underline;flex:none}
