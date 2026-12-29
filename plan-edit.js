@@ -62,7 +62,7 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 .free{margin:0;padding:8px 0;border-top:1px solid var(--line);color:var(--sea);font-weight:600;font-size:15px}
 .gone{border-top:1px solid var(--line);padding-top:8px;font-size:15px;color:var(--dim)}.gone div{display:flex;justify-content:space-between;align-items:center;gap:12px}.gone s{overflow-wrap:anywhere}.gone button,#undo button{min-height:44px;font-weight:650;color:var(--redt);text-decoration:underline;flex:none}
 #undo{position:absolute;inset:auto 8px 8px;z-index:650;max-width:560px;margin:auto;background:#1b1614;color:#fff;border-radius:10px;padding:8px 14px;display:flex;align-items:center;gap:14px;font-size:15px;line-height:1.35}#undo span{flex:1}#undo button{color:#ffd21f}
-#send{max-width:760px;margin:14px auto 0}#send .b{width:100%}#send p{margin:6px 0 0;font-size:14px;color:var(--dim)}</style>`);
+#upd{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-size:14px;color:var(--dim)}#upd .b{flex:none}#send{max-width:760px;margin:14px auto 0}#send .b{width:100%}#send p{margin:6px 0 0;font-size:14px;color:var(--dim)}</style>`);
 const X='<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>';
 function dress(){const box=$("plan");
 for(const b of [...box.querySelectorAll(".stop")]){if(b.parentNode.classList.contains("rw"))continue;const id=b.dataset.p,p=PLACES.find(p=>p.id===id),w=document.createElement("div");w.className="rw";b.replaceWith(w);w.append(b);
@@ -81,32 +81,50 @@ let timer;function toast(t,undo){$("undo")?.remove();const e=document.createElem
 if(undo)e.querySelector("button").onclick=()=>{e.remove();undo()};clearTimeout(timer);timer=setTimeout(()=>e.remove(),undo?9000:5000)}
 
 /* saved on this phone, and in the app's own store where there is one */
-const LS="plan-removed";let store=null;
+const LS="plan-removed";let store=null,seen=0;
 const clean=a=>new Set((Array.isArray(a)?a:[]).filter(i=>S[i]&&!KEEP.includes(i)));
 function save(){const ids=[...gone];try{localStorage.setItem(LS,JSON.stringify(ids))}catch(e){}
-if(store)store.set({ids,at:Date.now()}).catch(()=>toast("Changed on this phone, but it could not be shared."))}
-function set(next,msg,undo){const old=new Set(gone);gone=next;save();draw();if(msg)toast(msg,undo?()=>set(old):null)}
+if(store)store.set({ids,seen,at:Date.now()}).catch(()=>toast("Changed on this phone, but it could not be shared."))}
+function set(next,msg,undo,quiet){const old=new Set(gone);gone=next;save();if(online&&!quiet)post(old,next);draw();if(msg)toast(msg,undo?()=>set(old,null,false,quiet):null)}
 function cut(id){const p=S[id],n=new Set(gone);n.add(id);const g=alt(p)?null:ORD.slice(ORD.indexOf(p)+1),b=[];if(g)for(const x of g){if(!alt(x)||x.day!==p.day)break;b.push(x)}
 const up=b.find(x=>!n.has(x.id));set(n,`${p.name} removed. ${booked(p)?"This does not cancel the booking. ":""}${up?up.name+" takes its place.":alt(p)?"":"The day has been worked out again."}`.trim(),true)}
 $("plan").addEventListener("click",e=>{const c=e.target.closest("[data-cut]"),k=e.target.closest("[data-back]");if(c)cut(c.dataset.cut);else if(k){const n=new Set(gone);n.delete(k.dataset.back);set(n,S[k.dataset.back].name+" is back in the plan.")}});
 
-/* Gus reads the plan in his Claude artifact, Alice on the website. The two cannot reach each other, so a change travels in a link that holds only place names */
-const APP="https://claude.ai/artifact/LXNGj96A4XDvsEdnwz7UmG",SITE="https://barcelona.gusmachado.work/";
-let sent=false;function send(){let e=$("send");if(!gone.size&&!sent){e?.remove();return}if(!e){e=document.createElement("div");e.id="send";$("plan").after(e)}
-const to=online?"Gus":"Alice",ids=[...gone],url=online?APP+"#plan-"+(ids.join("-")||"none"):SITE+"?r="+(ids.join(".")||"none");
-e.innerHTML=`<button class="b main">${online?"Send":"Copy"} my changes for ${to}</button><p>${online?"Send Gus the link. When he opens it, his plan changes too.":"Paste the link in a message to Alice. When she opens it, her plan changes too."}</p>`;
-e.firstChild.onclick=async()=>{sent=true;try{if(online&&navigator.share)await navigator.share({title:"Barcelona plan",url});else{await navigator.clipboard.writeText(url);toast("Link copied. Paste it in a message to "+to+".")}}catch(x){if(x?.name!=="AbortError")toast(url)}}}
-function receive(l){const n=clean(l);if([...n].sort().join()===[...gone].sort().join()){toast("Your plan already has these changes.");return}sent=true;const a=[...n].filter(i=>!gone.has(i)).map(i=>S[i].name),b=[...gone].filter(i=>!n.has(i)).map(i=>S[i].name);
-set(n,"Plan updated."+(a.length?" Removed: "+a.join(", ")+".":"")+(b.length?" Back in: "+b.join(", ")+".":""),true)}
+/* Alice uses the website and Gus his Claude artifact. Each change made on the website is written, as a line, to a sheet of Gus's
+   through a form (names of stops and the time, nothing else). With no connection it waits on the phone and goes later */
+const FORM="https://docs.google.com/forms/d/e/1FAIpQLSfMBy61SpzPzGR7ab3VQtnC8EuSjmL7jzoEtRr_a7CzKsI6wQ/formResponse",WAIT="plan-waiting";
+const pile=()=>{try{return JSON.parse(localStorage.getItem(WAIT)||"[]")}catch(e){return[]}},keep=a=>{try{localStorage.setItem(WAIT,JSON.stringify(a))}catch(e){}};
+let going=false;async function flush(){if(!online||going)return;going=true;try{for(let a=pile();a.length;a=pile()){await fetch(FORM,{method:"POST",mode:"no-cors",keepalive:true,body:new URLSearchParams({"entry.1857348163":a[0]})});keep(pile().slice(1))}}catch(e){}going=false}
+function post(old,now){const t=Date.now(),a=pile();for(const i of now)if(!old.has(i))a.push(`cut ${i} ${t}`);for(const i of old)if(!now.has(i))a.push(`back ${i} ${t}`);keep(a);flush()}
+if(online){addEventListener("online",flush);document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()})}
+
+/* in the artifact: read the new lines when Gus asks for them */
+const SHEET="1RbS-jPG0KKlcxPAqWs839u9wtWum4-Mem0mr33KhIo4",SITE="https://barcelona.gusmachado.work/";
+const WHY={not_granted:"To update, allow this page to use Google Sheets.",approval_required:"To update, allow this page to use Google Sheets.",consent_required:"To update, allow this page to use Google Sheets.",needs_reauth:"Google Sheets needs you to sign in again, in Claude's connector settings.",server_not_connected:"Google Sheets is not connected in Claude.",server_not_found:"Google Sheets is not connected in Claude."};
+function news(rows){const n=new Set(gone),a=new Set(),b=new Set();for(const x of rows.slice(seen)){const m=/^(cut|back) (\w+) \d+$/.exec(x?.[1]||"");if(!m||!S[m[2]]||KEEP.includes(m[2]))continue;m[1]==="cut"?n.add(m[2]):n.delete(m[2])}
+for(const i of n)if(!gone.has(i))a.add(S[i].name);for(const i of gone)if(!n.has(i))b.add(S[i].name);seen=Math.max(seen,rows.length);
+if(!a.size&&!b.size){save();toast("Nothing new. Your plan is up to date.");return}
+set(n,"Plan updated."+(a.size?" Removed: "+[...a].join(", ")+".":"")+(b.size?" Back in: "+[...b].join(", ")+".":""),true)}
+async function refresh(b){b.disabled=true;b.textContent="Updating...";try{const m=await window.claude?.use?.("mcp");if(!m)throw{code:"none"};
+const x=await m.callTool("Google Sheets","get_values",{spreadsheetId:SHEET,range:"Form Responses 1!A1:B3000"},{cache:false});let v=x.payload;if(typeof v==="string")v=JSON.parse(v);if(!Array.isArray(v?.values))throw{code:"shape"};
+news(v.values);$("chk").textContent="Checked at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
+catch(e){toast(WHY[e?.code]||"Could not get the changes. Try again in a moment.")}b.disabled=false;b.textContent="Update plan"}
+if(!online){$("plan").insertAdjacentHTML("beforebegin",'<div id="upd"><button class="b">Update plan</button><span id="chk">Gets the changes Alice made</span></div>');$("upd").firstChild.onclick=e=>refresh(e.currentTarget)}
+
+/* the other way: a link that Alice only has to open */
+function send(){if(online)return;let e=$("send");if(!gone.size){e?.remove();return}if(!e){e=document.createElement("div");e.id="send";$("plan").after(e)}
+const url=SITE+"?r="+[...gone].join(".");e.innerHTML='<button class="b">Copy my changes for Alice</button><p>Paste the link in a message. When she opens it, her plan changes too.</p>';
+e.firstChild.onclick=()=>navigator.clipboard.writeText(url).then(()=>toast("Link copied. Paste it in a message to Alice."),()=>toast(url))}
+function receive(l){const n=clean(l);if([...n].sort().join()===[...gone].sort().join()){toast("Your plan already has these changes.");return}
+set(n,"The plan now has the changes from Gus.",true,true)}
 
 try{gone=clean(JSON.parse(localStorage.getItem(LS)||"[]"))}catch(e){}
 const q=new URLSearchParams(window.TRIPQ||location.search).get("r");
 if(gone.size)draw();else dress();
 if(online&&q){try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}receive(q.split("."))}
-const tag=()=>{const m=/^#plan-([\w-]+)$/.exec(location.hash);if(!m)return null;try{history.replaceState(null,"","#")}catch(e){}return m[1].split("-")};
-let mail=online?null:tag();if(!online)addEventListener("hashchange",()=>{const l=tag();if(l)receive(l)});
-const open_=()=>{if(mail){const l=mail;mail=null;receive(l)}};if(!online)setTimeout(open_,4000);
-if(!online&&window.claude?.use)claude.use("db").then(d=>{if(!d)return;store=d.doc("plan/removed");d.collection("plan").onSnapshot(s=>{const x=s.docs.find(x=>x.id==="removed"),n=x&&clean(x.data().ids);if(n&&[...n].sort().join()!==[...gone].sort().join()){gone=n;try{localStorage.setItem(LS,JSON.stringify([...n]))}catch(e){}draw()}open_()},()=>{})}).catch(()=>{});
+/* what was removed on the website before it could write to the sheet */
+if(online){try{if(!localStorage.getItem("plan-told")){localStorage.setItem("plan-told","1");if(gone.size)post(new Set(),gone)}}catch(e){}flush()}
+if(!online&&window.claude?.use)claude.use("db").then(d=>{if(!d)return;store=d.doc("plan/removed");d.collection("plan").onSnapshot(s=>{const x=s.docs.find(x=>x.id==="removed"),n=x&&clean(x.data().ids);if(x)seen=Math.max(seen,x.data().seen||0);if(n&&[...n].sort().join()!==[...gone].sort().join()){gone=n;try{localStorage.setItem(LS,JSON.stringify([...n]))}catch(e){}draw()}},()=>{})}).catch(()=>{});
 /* for tests */
 window.planEdit={get:()=>[...gone],set:a=>{gone=clean(a);draw()}};
 })();
