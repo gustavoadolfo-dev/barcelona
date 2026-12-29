@@ -62,7 +62,7 @@ document.head.insertAdjacentHTML("beforeend",`<style>
 .free{margin:0;padding:8px 0;border-top:1px solid var(--line);color:var(--sea);font-weight:600;font-size:15px}
 .gone{border-top:1px solid var(--line);padding-top:8px;font-size:15px;color:var(--dim)}.gone div{display:flex;justify-content:space-between;align-items:center;gap:12px}.gone s{overflow-wrap:anywhere}.gone button,#undo button{min-height:44px;font-weight:650;color:var(--redt);text-decoration:underline;flex:none}
 #undo{position:absolute;inset:auto 8px 8px;z-index:650;max-width:560px;margin:auto;background:#1b1614;color:#fff;border-radius:10px;padding:8px 14px;display:flex;align-items:center;gap:14px;font-size:15px;line-height:1.35}#undo span{flex:1}#undo button{color:#ffd21f}
-#upd{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-size:14px;color:var(--dim)}#upd .b{flex:none}#send{max-width:760px;margin:14px auto 0}#send .b{width:100%}#send p{margin:6px 0 0;font-size:14px;color:var(--dim)}</style>`);
+#upd{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto 16px;font-size:14px;color:var(--dim)}#upd .b{flex:none}#send{max-width:760px;margin:14px auto 0}#send .b{width:100%}#send p{margin:6px 0 0;font-size:14px;color:var(--dim)}</style>`);
 const X='<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l10 10M14 4L4 14"/></svg>';
 function dress(){const box=$("plan");
 for(const b of [...box.querySelectorAll(".stop")]){if(b.parentNode.classList.contains("rw"))continue;const id=b.dataset.p,p=PLACES.find(p=>p.id===id),w=document.createElement("div");w.className="rw";b.replaceWith(w);w.append(b);
