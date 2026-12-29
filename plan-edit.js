@@ -80,51 +80,59 @@ if(n&&now>=new Date(DAYS[0].d+"T00:00"))$("next").textContent=`Next: ${n.name} a
 let timer;function toast(t,undo){$("undo")?.remove();const e=document.createElement("div");e.id="undo";e.setAttribute("role","status");e.innerHTML=`<span>${E(t)}</span>${undo?"<button>Undo</button>":""}`;document.querySelector("main").append(e);
 if(undo)e.querySelector("button").onclick=()=>{e.remove();undo()};clearTimeout(timer);timer=setTimeout(()=>e.remove(),undo?9000:5000)}
 
-/* saved on this phone, and in the app's own store where there is one */
-const LS="plan-removed";let store=null,seen=0;
+/* saved on this phone, and in the app's own store where there is one. last: when each stop was last changed, on either side */
+const LS="plan-removed",WHEN="plan-when";let store=null,last={};
 const clean=a=>new Set((Array.isArray(a)?a:[]).filter(i=>S[i]&&!KEEP.includes(i)));
-function save(){const ids=[...gone];try{localStorage.setItem(LS,JSON.stringify(ids))}catch(e){}
-if(store)store.set({ids,seen,at:Date.now()}).catch(()=>toast("Changed on this phone, but it could not be shared."))}
-function set(next,msg,undo,quiet){const old=new Set(gone);gone=next;save();if(online&&!quiet)post(old,next);draw();if(msg)toast(msg,undo?()=>set(old,null,false,quiet):null)}
+const same=(a,b)=>[...a].sort().join()===[...b].sort().join();
+function local(){try{localStorage.setItem(LS,JSON.stringify([...gone]));localStorage.setItem(WHEN,JSON.stringify(last))}catch(e){}}
+function save(){local();if(store)store.set({ids:[...gone],last,at:Date.now()}).catch(()=>{})}
+/* a change made here: keep it, tell the other side, draw */
+function set(next,msg,undo){const old=new Set(gone),t=Date.now();gone=next;const a=pile();
+for(const i of new Set([...old,...next]))if(old.has(i)!==next.has(i)){last[i]=Math.max(t,(last[i]||0)+1);a.push(`${next.has(i)?"cut":"back"} ${i} ${last[i]}`)}
+keep(a);save();draw();if(msg)toast(msg,undo?()=>set(old):null);flush()}
 function cut(id){const p=S[id],n=new Set(gone);n.add(id);const g=alt(p)?null:ORD.slice(ORD.indexOf(p)+1),b=[];if(g)for(const x of g){if(!alt(x)||x.day!==p.day)break;b.push(x)}
 const up=b.find(x=>!n.has(x.id));set(n,`${p.name} removed. ${booked(p)?"This does not cancel the booking. ":""}${up?up.name+" takes its place.":alt(p)?"":"The day has been worked out again."}`.trim(),true)}
 $("plan").addEventListener("click",e=>{const c=e.target.closest("[data-cut]"),k=e.target.closest("[data-back]");if(c)cut(c.dataset.cut);else if(k){const n=new Set(gone);n.delete(k.dataset.back);set(n,S[k.dataset.back].name+" is back in the plan.")}});
 
-/* Alice uses the website and Gus his Claude artifact. Each change made on the website is written, as a line, to a sheet of Gus's
-   through a form (names of stops and the time, nothing else). With no connection it waits on the phone and goes later */
-const FORM="https://docs.google.com/forms/d/e/1FAIpQLSfMBy61SpzPzGR7ab3VQtnC8EuSjmL7jzoEtRr_a7CzKsI6wQ/formResponse",WAIT="plan-waiting";
-const pile=()=>{try{return JSON.parse(localStorage.getItem(WAIT)||"[]")}catch(e){return[]}},keep=a=>{try{localStorage.setItem(WAIT,JSON.stringify(a))}catch(e){}};
-let going=false;async function flush(){if(!online||going)return;going=true;try{for(let a=pile();a.length;a=pile()){await fetch(FORM,{method:"POST",mode:"no-cors",keepalive:true,body:new URLSearchParams({"entry.1857348163":a[0]})});keep(pile().slice(1))}}catch(e){}going=false}
-function post(old,now){const t=Date.now(),a=pile();for(const i of now)if(!old.has(i))a.push(`cut ${i} ${t}`);for(const i of old)if(!now.has(i))a.push(`back ${i} ${t}`);keep(a);flush()}
-if(online){addEventListener("online",flush);document.addEventListener("visibilitychange",()=>{if(!document.hidden)flush()})}
+/* Alice uses the website, Gus his Claude artifact. Both write their changes, one line each, to the same Google sheet of Gus's and read the
+   other's lines: names of stops and the time, nothing else. Without a connection a line waits on the phone. The newest change of a stop wins */
+const SHEET="1RbS-jPG0KKlcxPAqWs839u9wtWum4-Mem0mr33KhIo4",FORM="https://docs.google.com/forms/d/e/1FAIpQLSfMBy61SpzPzGR7ab3VQtnC8EuSjmL7jzoEtRr_a7CzKsI6wQ/formResponse",WAIT="plan-waiting";
+let mem=[];function pile(){try{return JSON.parse(localStorage.getItem(WAIT)||"[]")}catch(e){return[...mem]}}function keep(a){mem=a;try{localStorage.setItem(WAIT,JSON.stringify(a))}catch(e){}}
+const sheets=async(tool,x)=>{const m=await window.claude?.use?.("mcp");if(!m)throw{code:"none"};return m.callTool("Google Sheets",tool,{spreadsheetId:SHEET,...x},{cache:false})};
+let going=null;function flush(){return going||(going=(async()=>{await null;let bad=null;try{for(let a=pile();a.length;a=pile()){
+if(online){await fetch(FORM,{method:"POST",mode:"no-cors",keepalive:true,body:new URLSearchParams({"entry.1857348163":a[0]})});keep(pile().slice(1))}
+else{await sheets("append_values",{range:"Gus!A1",values:a.map(x=>[x])});keep(pile().slice(a.length))}}}catch(e){bad=e||{}}going=null;return bad})())}
+/* take in the other side's lines */
+function news(lines){const n=new Set(gone);let hit=false;for(const x of lines){const m=/^(cut|back) (\w+) (\d{13})$/.exec(String(x||"").trim());if(!m||!S[m[2]]||KEEP.includes(m[2])||+m[3]>Date.now()+864e5||+m[3]<=(last[m[2]]||0))continue;
+last[m[2]]=+m[3];hit=true;m[1]==="cut"?n.add(m[2]):n.delete(m[2])}
+if(!hit)return null;const old=gone,a=[...n].filter(i=>!old.has(i)).map(i=>S[i].name),b=[...old].filter(i=>!n.has(i)).map(i=>S[i].name);gone=n;save();
+if(!a.length&&!b.length)return null;draw();return{old,say:(a.length?" Removed: "+a.join(", ")+".":"")+(b.length?" Back in: "+b.join(", ")+".":"")}}
 
-/* in the artifact: read the new lines when Gus asks for them */
-const SHEET="1RbS-jPG0KKlcxPAqWs839u9wtWum4-Mem0mr33KhIo4",SITE="https://barcelona.gusmachado.work/";
-const WHY={not_granted:"To update, allow this page to use Google Sheets.",approval_required:"To update, allow this page to use Google Sheets.",consent_required:"To update, allow this page to use Google Sheets.",needs_reauth:"Google Sheets needs you to sign in again, in Claude's connector settings.",server_not_connected:"Google Sheets is not connected in Claude.",server_not_found:"Google Sheets is not connected in Claude."};
-function news(rows){const n=new Set(gone),a=new Set(),b=new Set();for(const x of rows.slice(seen)){const m=/^(cut|back) (\w+) \d+$/.exec(x?.[1]||"");if(!m||!S[m[2]]||KEEP.includes(m[2]))continue;m[1]==="cut"?n.add(m[2]):n.delete(m[2])}
-for(const i of n)if(!gone.has(i))a.add(S[i].name);for(const i of gone)if(!n.has(i))b.add(S[i].name);seen=Math.max(seen,rows.length);
-if(!a.size&&!b.size){save();toast("Nothing new. Your plan is up to date.");return}
-set(n,"Plan updated."+(a.size?" Removed: "+[...a].join(", ")+".":"")+(b.size?" Back in: "+[...b].join(", ")+".":""),true)}
-async function refresh(b){b.disabled=true;b.textContent="Updating...";try{const m=await window.claude?.use?.("mcp");if(!m)throw{code:"none"};
-const x=await m.callTool("Google Sheets","get_values",{spreadsheetId:SHEET,range:"Form Responses 1!A1:B3000"},{cache:false});let v=x.payload;if(typeof v==="string")v=JSON.parse(v);if(!Array.isArray(v?.values))throw{code:"shape"};
-news(v.values);$("chk").textContent="Checked at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})}
+/* website: look for changes from Gus when it opens, when it comes back to the front, and each minute while it is on screen */
+let looking=false;async function look(){if(!online||looking||document.hidden)return;looking=true;try{await flush();const r=await fetch(`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?tqx=out:csv&headers=0&sheet=Gus&_=${Date.now()}`,{credentials:"omit",cache:"no-store"});
+if(r.ok){const x=news((await r.text()).split(/\r?\n/).map(l=>l.replace(/^"|"$/g,"")));if(x)toast("Gus changed the plan."+x.say,()=>set(x.old))}}catch(e){}looking=false}
+if(online){addEventListener("online",look);document.addEventListener("visibilitychange",look);setInterval(look,60000)}
+
+/* artifact: the button sends what is waiting and brings Alice's changes */
+const ASK="To update, allow this page to use Google Sheets.",OFF="Google Sheets is not connected in Claude.",WHY={not_granted:ASK,approval_required:ASK,consent_required:ASK,needs_reauth:"Google Sheets needs you to sign in again, in Claude's connector settings.",server_not_connected:OFF,server_not_found:OFF};
+async function refresh(b){b.disabled=true;b.textContent="Updating...";try{const bad=await flush(),x=await sheets("get_values",{range:"Form Responses 1!B1:B3000"});let v=x.payload;if(typeof v==="string")v=JSON.parse(v);if(!v||typeof v!=="object")throw{};
+const y=news((v.values||[]).map(r=>r?.[0]));$("chk").textContent="Checked at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
+if(y)toast("Plan updated."+y.say,()=>set(y.old));else toast(bad?"Nothing new from Alice. Your own changes could not be sent yet.":"Your plan is up to date.")}
 catch(e){toast(WHY[e?.code]||"Could not get the changes. Try again in a moment.")}b.disabled=false;b.textContent="Update plan"}
 if(!online){$("plan").insertAdjacentHTML("beforebegin",'<div id="upd"><button class="b">Update plan</button><span id="chk">Gets the changes Alice made</span></div>');$("upd").firstChild.onclick=e=>refresh(e.currentTarget)}
+function send(){}
+function receive(l){const n=clean(l);if(same(n,gone)){toast("Your plan already has these changes.");return}set(n,"The plan now has the changes from Gus.",true)}
 
-/* the other way: a link that Alice only has to open */
-function send(){if(online)return;let e=$("send");if(!gone.size){e?.remove();return}if(!e){e=document.createElement("div");e.id="send";$("plan").after(e)}
-const url=SITE+"?r="+[...gone].join(".");e.innerHTML='<button class="b">Copy my changes for Alice</button><p>Paste the link in a message. When she opens it, her plan changes too.</p>';
-e.firstChild.onclick=()=>navigator.clipboard.writeText(url).then(()=>toast("Link copied. Paste it in a message to Alice."),()=>toast(url))}
-function receive(l){const n=clean(l);if([...n].sort().join()===[...gone].sort().join()){toast("Your plan already has these changes.");return}
-set(n,"The plan now has the changes from Gus.",true,true)}
-
-try{gone=clean(JSON.parse(localStorage.getItem(LS)||"[]"))}catch(e){}
+try{gone=clean(JSON.parse(localStorage.getItem(LS)||"[]"));last=JSON.parse(localStorage.getItem(WHEN)||"{}")}catch(e){}
 const q=new URLSearchParams(window.TRIPQ||location.search).get("r");
 if(gone.size)draw();else dress();
 if(online&&q){try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}receive(q.split("."))}
-/* what was removed on the website before it could write to the sheet */
-if(online){try{if(!localStorage.getItem("plan-told")){localStorage.setItem("plan-told","1");if(gone.size)post(new Set(),gone)}}catch(e){}flush()}
-if(!online&&window.claude?.use)claude.use("db").then(d=>{if(!d)return;store=d.doc("plan/removed");d.collection("plan").onSnapshot(s=>{const x=s.docs.find(x=>x.id==="removed"),n=x&&clean(x.data().ids);if(x)seen=Math.max(seen,x.data().seen||0);if(n&&[...n].sort().join()!==[...gone].sort().join()){gone=n;try{localStorage.setItem(LS,JSON.stringify([...n]))}catch(e){}draw()}},()=>{})}).catch(()=>{});
+/* what was removed before there was a sheet to write to */
+{const t=Date.now(),a=pile();let any=false;for(const i of gone)if(!last[i]){last[i]=t;a.push(`cut ${i} ${t}`);any=true}if(any){keep(a);save()}}
+if(online)look();
+if(!online&&window.claude?.use)claude.use("db").then(d=>{if(!d)return;store=d.doc("plan/removed");d.collection("plan").onSnapshot(s=>{const x=s.docs.find(x=>x.id==="removed")?.data();if(!x)return;const n=new Set(gone);let c=false;
+for(const i in x.last||{})if(S[i]&&x.last[i]>(last[i]||0)){last[i]=x.last[i];(x.ids||[]).includes(i)?n.add(i):n.delete(i);c=true}
+if(c){const d=!same(n,gone);gone=n;local();if(d)draw()}},()=>{})}).catch(()=>{});
 /* for tests */
 window.planEdit={get:()=>[...gone],set:a=>{gone=clean(a);draw()}};
 })();
