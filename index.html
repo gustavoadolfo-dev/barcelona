@@ -9,7 +9,7 @@
    #a.KEY opens Alice's guide, #g.KEY opens Gus's. The key is remembered on the phone, so the short address works after that. */
 (async()=>{
 const say=t=>document.getElementById("m").textContent=t,ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-const h=/^#([ag])\.([\w-]{22})$/.exec(location.hash);let k=h?h[2]:ls.get("trip-key");
+const q=location.search,h=/^#([ag])\.([\w-]{22})$/.exec(location.hash);let k=h?h[2]:ls.get("trip-key");
 if(!k)return say("This page is private. Please open it with the full link you received.");
 const un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));let d;
 try{const r=await fetch("site.json",{cache:"no-cache"});if(!r.ok)throw 0;d=un((await r.json()).v)}catch(e){return say("The page did not load. Check your connection and try again.")}
@@ -19,13 +19,20 @@ t=JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new Decompres
 catch(e){return say("This link is not complete. Please open the full link you received.")}
 ls.set("trip-key",k);if(h){ls.set("who",h[1]);history.replaceState(null,"",location.pathname)}
 t.blob={};for(const a in t.img)t.blob[a]=URL.createObjectURL(new Blob([un(t.img[a])],{type:"image/webp"}));
-window.TRIP=t;
+window.TRIP=t;window.TRIPQ=q;
+/* today's forecast for the days of the plan, from open-meteo.com. If it does not answer, the saved one stays */
+try{const D=[...t.html.matchAll(/id:"(\w{3})",d:"(\d{4}-\d\d-\d\d)"/g)].map(m=>[m[1],m[2]]);
+const w=await(await fetch("https://api.open-meteo.com/v1/forecast?latitude=41.39&longitude=2.17&timezone=Europe%2FMadrid&hourly=temperature_2m,cloud_cover&daily=precipitation_probability_max,wind_gusts_10m_max&start_date="+D[0][1]+"&end_date="+D.at(-1)[1],{signal:AbortSignal.timeout(4000)})).json(),H=w.hourly,W={};
+const sky=(a,b)=>{const c=H.cloud_cover.slice(a,b),m=c.reduce((x,y)=>x+y,0)/c.length;return m<25?"clear":m<70?"part":"cloud"};
+D.forEach(([id,d],k)=>{const i=H.time.indexOf(d+"T00:00"),T=H.temperature_2m.slice(i,i+24).map(Math.round);if(i<0||T.length!==24||H.temperature_2m.slice(i,i+24).includes(null))throw 0;W[id]={t:T,sky:[sky(i+8,i+19),sky(i+19,i+24)],rain:w.daily.precipitation_probability_max[k]??0,gust:Math.round(w.daily.wind_gusts_10m_max[k]??0)}});
+const now=new Date().toLocaleString("en-GB",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
+t.html=t.html.replace(/const WX=\{[\s\S]*?\}\};/,()=>"const WX="+JSON.stringify(W)+";").replace(/Weather forecast from [^<]*/,()=>"Weather by Open-Meteo, updated "+now+". It can still change.")}catch(e){}
 /* "Mark as done" is kept on this phone only */
 const S=(()=>{try{return{...t.state,...JSON.parse(ls.get("tickets")||"{}")}}catch(e){return t.state}})(),L=[];
 const docs=o=>({docs:Object.entries(o).map(([id,v])=>({id,data:()=>v}))});
 const db={collection:n=>({onSnapshot:f=>{if(n==="tickets")L.push(f);f(docs(n==="tickets"?S:n==="files"?Object.fromEntries(t.files.map(x=>[x.id,x])):{}))}}),
 doc:p=>({set:async v=>{const[c,id]=p.split("/");if(c!=="tickets")return;S[id]=v;ls.set("tickets",JSON.stringify(S));L.forEach(f=>f(docs(S)))},delete:async()=>{}})};
 window.claude={use:async n=>n==="db"?db:null};
-document.open();document.write(t.html);document.close();
+document.open();document.write(t.html+'<script src="plan-edit.js"><\/script>');document.close();
 })();
 </script></body></html>
