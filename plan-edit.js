@@ -90,17 +90,23 @@ function cut(id){const p=S[id],n=new Set(gone);n.add(id);const g=alt(p)?null:ORD
 const up=b.find(x=>!n.has(x.id));set(n,`${p.name} removed. ${booked(p)?"This does not cancel the booking. ":""}${up?up.name+" takes its place.":alt(p)?"":"The day has been worked out again."}`.trim(),true)}
 $("plan").addEventListener("click",e=>{const c=e.target.closest("[data-cut]"),k=e.target.closest("[data-back]");if(c)cut(c.dataset.cut);else if(k){const n=new Set(gone);n.delete(k.dataset.back);set(n,S[k.dataset.back].name+" is back in the plan.")}});
 
-/* online there is no shared store, so changes travel in a link. It holds only short place names, never the key */
-let sent=false;function send(){if(!online)return;let e=$("send");if(!gone.size&&!sent){e?.remove();return}if(!e){e=document.createElement("div");e.id="send";$("plan").after(e)}
-let me="g";try{me=localStorage.getItem("who")||"g"}catch(x){}const to=me==="a"?"Gus":"Alice";
-e.innerHTML=`<button class="b main">Send my changes to ${to}</button><p>Changes stay on this phone until you send them. ${to} opens the link on the phone that already has the guide.</p>`;
-e.firstChild.onclick=async()=>{sent=true;const url=location.origin+location.pathname+"?r="+([...gone].join(".")||"none");try{if(navigator.share)await navigator.share({title:"Barcelona plan",url});else{await navigator.clipboard.writeText(url);toast("Link copied. Paste it in a message.")}}catch(x){if(x?.name!=="AbortError")toast(url)}}}
+/* Gus reads the plan in his Claude artifact, Alice on the website. The two cannot reach each other, so a change travels in a link that holds only place names */
+const APP="https://claude.ai/artifact/LXNGj96A4XDvsEdnwz7UmG",SITE="https://barcelona.gusmachado.work/";
+let sent=false;function send(){let e=$("send");if(!gone.size&&!sent){e?.remove();return}if(!e){e=document.createElement("div");e.id="send";$("plan").after(e)}
+const to=online?"Gus":"Alice",ids=[...gone],url=online?APP+"#plan-"+(ids.join("-")||"none"):SITE+"?r="+(ids.join(".")||"none");
+e.innerHTML=`<button class="b main">${online?"Send":"Copy"} my changes for ${to}</button><p>${online?"Send Gus the link. When he opens it, his plan changes too.":"Paste the link in a message to Alice. When she opens it, her plan changes too."}</p>`;
+e.firstChild.onclick=async()=>{sent=true;try{if(online&&navigator.share)await navigator.share({title:"Barcelona plan",url});else{await navigator.clipboard.writeText(url);toast("Link copied. Paste it in a message to "+to+".")}}catch(x){if(x?.name!=="AbortError")toast(url)}}}
+function receive(l){const n=clean(l);if([...n].sort().join()===[...gone].sort().join()){toast("Your plan already has these changes.");return}sent=true;const a=[...n].filter(i=>!gone.has(i)).map(i=>S[i].name),b=[...gone].filter(i=>!n.has(i)).map(i=>S[i].name);
+set(n,"Plan updated."+(a.length?" Removed: "+a.join(", ")+".":"")+(b.length?" Back in: "+b.join(", ")+".":""),true)}
 
 try{gone=clean(JSON.parse(localStorage.getItem(LS)||"[]"))}catch(e){}
 const q=new URLSearchParams(window.TRIPQ||location.search).get("r");
-if(online&&q){gone=clean(q.split("."));save();sent=true;try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}draw();toast("The plan now has the changes you received.")}
-else if(gone.size)draw();else dress();
-if(!online&&window.claude?.use)claude.use("db").then(d=>{if(!d)return;store=d.doc("plan/removed");d.collection("plan").onSnapshot(s=>{const x=s.docs.find(x=>x.id==="removed");if(!x)return;const n=clean(x.data().ids);if([...n].sort().join()===[...gone].sort().join())return;gone=n;try{localStorage.setItem(LS,JSON.stringify([...n]))}catch(e){}draw()},()=>{})}).catch(()=>{});
+if(gone.size)draw();else dress();
+if(online&&q){try{history.replaceState(null,"",location.pathname+location.hash)}catch(e){}receive(q.split("."))}
+const tag=()=>{const m=/^#plan-([\w-]+)$/.exec(location.hash);if(!m)return null;try{history.replaceState(null,"","#")}catch(e){}return m[1].split("-")};
+let mail=online?null:tag();if(!online)addEventListener("hashchange",()=>{const l=tag();if(l)receive(l)});
+const open_=()=>{if(mail){const l=mail;mail=null;receive(l)}};if(!online)setTimeout(open_,4000);
+if(!online&&window.claude?.use)claude.use("db").then(d=>{if(!d)return;store=d.doc("plan/removed");d.collection("plan").onSnapshot(s=>{const x=s.docs.find(x=>x.id==="removed"),n=x&&clean(x.data().ids);if(n&&[...n].sort().join()!==[...gone].sort().join()){gone=n;try{localStorage.setItem(LS,JSON.stringify([...n]))}catch(e){}draw()}open_()},()=>{})}).catch(()=>{});
 /* for tests */
 window.planEdit={get:()=>[...gone],set:a=>{gone=clean(a);draw()}};
 })();
