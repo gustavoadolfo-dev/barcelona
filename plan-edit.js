@@ -101,7 +101,7 @@ const SHEET="1RbS-jPG0KKlcxPAqWs839u9wtWum4-Mem0mr33KhIo4",FORM="https://docs.go
 let mem=[];function pile(){try{return JSON.parse(localStorage.getItem(WAIT)||"[]")}catch(e){return[...mem]}}function keep(a){mem=a;try{localStorage.setItem(WAIT,JSON.stringify(a))}catch(e){}}
 const sheets=async(tool,x)=>{const m=await window.claude?.use?.("mcp");if(!m)throw{code:"none"};return m.callTool("Google Sheets",tool,{spreadsheetId:SHEET,...x},{cache:false})};
 let going=null;function flush(){return going||(going=(async()=>{await null;let bad=null;try{for(let a=pile();a.length;a=pile()){
-if(online){await fetch(FORM,{method:"POST",mode:"no-cors",keepalive:true,body:new URLSearchParams({"entry.1857348163":a[0]})});keep(pile().slice(1))}
+if(online){await fetch(FORM,{method:"POST",mode:"no-cors",keepalive:true,signal:AbortSignal.timeout(8000),body:new URLSearchParams({"entry.1857348163":a[0]})});keep(pile().slice(1))}
 else{await sheets("append_values",{range:"Gus!A1",values:a.map(x=>[x])});keep(pile().slice(a.length))}}}catch(e){bad=e||{}}going=null;return bad})())}
 /* take in the other side's lines */
 function news(lines){const n=new Set(gone);let hit=false;for(const x of lines){const m=/^(cut|back) (\w+) (\d{13})$/.exec(String(x||"").trim());if(!m||!S[m[2]]||KEEP.includes(m[2])||+m[3]>Date.now()+864e5||+m[3]<=(last[m[2]]||0))continue;
@@ -110,9 +110,10 @@ if(!hit)return null;const old=gone,a=[...n].filter(i=>!old.has(i)).map(i=>S[i].n
 if(!a.length&&!b.length)return null;draw();return{old,say:(a.length?" Removed: "+a.join(", ")+".":"")+(b.length?" Back in: "+b.join(", ")+".":"")}}
 
 /* website: look for changes from Gus when it opens, when it comes back to the front, and each minute while it is on screen */
-let looking=false;async function look(){if(!online||looking||document.hidden)return;looking=true;try{await flush();const r=await fetch(`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?tqx=out:csv&headers=0&sheet=Gus&_=${Date.now()}`,{credentials:"omit",cache:"no-store"});
-if(r.ok){const x=news((await r.text()).split(/\r?\n/).map(l=>l.replace(/^"|"$/g,"")));if(x)toast("Gus changed the plan."+x.say,()=>set(x.old))}}catch(e){}looking=false}
-if(online){addEventListener("online",look);document.addEventListener("visibilitychange",look);setInterval(look,60000)}
+let looking=0;async function look(b){if(!online||document.hidden||Date.now()-looking<25000&&!b)return;looking=Date.now();if(b){b.disabled=true;b.textContent="Updating..."}let ok=false,x=null;try{await flush();const r=await fetch(`https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?tqx=out:csv&headers=0&sheet=Gus&_=${Date.now()}`,{credentials:"omit",cache:"no-store",signal:AbortSignal.timeout(10000)});
+if(r.ok){ok=true;x=news((await r.text()).split(/\r?\n/).map(l=>l.replace(/^"|"$/g,"")));if(x)toast("Gus changed the plan."+x.say,()=>set(x.old))}}catch(e){}looking=0;
+if(ok&&$("chk"))$("chk").textContent="Checked at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});if(b){b.disabled=false;b.textContent="Update plan";if(!x)toast(ok?"Your plan is up to date.":"Could not get the changes. Try again in a moment.")}}
+if(online){for(const[o,e]of[[window,"online"],[window,"pageshow"],[window,"focus"],[document,"visibilitychange"]])o.addEventListener(e,()=>look());setInterval(()=>look(),60000)}
 
 /* artifact: the button sends what is waiting and brings Alice's changes */
 const ASK="To update, allow this page to use Google Sheets.",OFF="Google Sheets is not connected in Claude.",WHY={not_granted:ASK,approval_required:ASK,consent_required:ASK,needs_reauth:"Google Sheets needs you to sign in again, in Claude's connector settings.",server_not_connected:OFF,server_not_found:OFF};
@@ -120,7 +121,7 @@ async function refresh(b){b.disabled=true;b.textContent="Updating...";try{const 
 const y=news((v.values||[]).map(r=>r?.[0]));$("chk").textContent="Checked at "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"});
 if(y)toast("Plan updated."+y.say,()=>set(y.old));else toast(bad?"Nothing new from Alice. Your own changes could not be sent yet.":"Your plan is up to date.")}
 catch(e){toast(WHY[e?.code]||"Could not get the changes. Try again in a moment.")}b.disabled=false;b.textContent="Update plan"}
-if(!online){$("plan").insertAdjacentHTML("beforebegin",'<div id="upd"><button class="b">Update plan</button><span id="chk">Gets the changes Alice made</span></div>');$("upd").firstChild.onclick=e=>refresh(e.currentTarget)}
+$("plan").insertAdjacentHTML("beforebegin",`<div id="upd"><button class="b">Update plan</button><span id="chk">Gets the changes ${online?"Gus":"Alice"} made</span></div>`);$("upd").firstChild.onclick=e=>online?look(e.currentTarget):refresh(e.currentTarget);
 function send(){}
 function receive(l){const n=clean(l);if(same(n,gone)){toast("Your plan already has these changes.");return}set(n,"The plan now has the changes from Gus.",true)}
 
